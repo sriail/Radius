@@ -29,13 +29,9 @@ export const IFRAME_CONFIG = {
         "allow-storage-access-by-user-activation"
     ].join(" "),
     // Essential feature policy for the iframe (reduced permissions for security)
-    allow: [
-        "autoplay",
-        "clipboard-write",
-        "encrypted-media",
-        "fullscreen",
-        "storage-access"
-    ].join("; ")
+    allow: ["autoplay", "clipboard-write", "encrypted-media", "fullscreen", "storage-access"].join(
+        "; "
+    )
 };
 
 /**

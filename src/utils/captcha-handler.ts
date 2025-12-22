@@ -12,12 +12,23 @@ import { supportsStorageAccess, supportsHasStorageAccess } from "./storage-acces
  * List of CAPTCHA and verification-related domains
  */
 const CAPTCHA_DOMAINS = [
-    "google.com",
+    // reCAPTCHA domains
+    "google.com/recaptcha",
+    "www.google.com/recaptcha",
     "recaptcha.net",
-    "gstatic.com",
+    "www.recaptcha.net",
+    "gstatic.com/recaptcha",
+    // hCaptcha domains
     "hcaptcha.com",
-    "cloudflare.com",
-    "challenges.cloudflare.com"
+    "newassets.hcaptcha.com",
+    "imgs.hcaptcha.com",
+    "js.hcaptcha.com",
+    // Cloudflare Turnstile domains
+    "challenges.cloudflare.com",
+    "cloudflare.com/cdn-cgi/challenge",
+    "turnstile.cloudflare.com",
+    // Cloudflare browser verification
+    "cf-chl-bypass.cloudflare.com"
 ];
 
 /**
@@ -32,6 +43,7 @@ const HEAVY_COOKIE_DOMAINS = [
     "facebook.com",
     "instagram.com",
     "twitter.com",
+    "x.com",
     "linkedin.com",
     "microsoft.com",
     "apple.com",
@@ -40,7 +52,9 @@ const HEAVY_COOKIE_DOMAINS = [
     "discord.com",
     "github.com",
     "reddit.com",
-    "twitch.tv"
+    "twitch.tv",
+    "tiktok.com",
+    "pinterest.com"
 ];
 
 /**
@@ -92,11 +106,22 @@ export function initializeCaptchaHandlers() {
 function configureCaptchaIframe(iframe: HTMLIFrameElement): void {
     const src = iframe.src || "";
 
-    // Check if this is a CAPTCHA iframe
+    // Check if this is a CAPTCHA iframe using comprehensive pattern matching
     const isCaptchaIframe =
+        // reCAPTCHA patterns
         src.includes("recaptcha") ||
+        src.includes("google.com/recaptcha") ||
+        src.includes("recaptcha.net") ||
+        src.includes("gstatic.com/recaptcha") ||
+        // hCaptcha patterns
+        src.includes("hcaptcha.com") ||
         src.includes("hcaptcha") ||
+        // Cloudflare Turnstile and browser verification patterns
         src.includes("challenges.cloudflare.com") ||
+        src.includes("turnstile.cloudflare.com") ||
+        src.includes("cf-chl") ||
+        src.includes("cloudflare.com/cdn-cgi/challenge") ||
+        // Generic turnstile pattern
         src.includes("turnstile");
 
     if (isCaptchaIframe) {
@@ -164,16 +189,24 @@ function enhanceCookieHandling() {
             set(value) {
                 // Ensure SameSite=None for cookies in cross-origin contexts
                 if (typeof value === "string") {
-                    // Check if this is a CAPTCHA or heavy cookie site cookie
+                    // Check if this is a CAPTCHA cookie (reCAPTCHA, hCaptcha, Cloudflare)
                     const isCaptchaCookie =
                         value.includes("_GRECAPTCHA") ||
+                        value.includes("grecaptcha") ||
                         value.includes("h-captcha") ||
-                        value.includes("cf_");
+                        value.includes("hcaptcha") ||
+                        value.includes("cf_") ||
+                        value.includes("cf_clearance") ||
+                        value.includes("__cf") ||
+                        value.includes("_cfuvid") ||
+                        value.includes("cf_chl");
                     const isImportantCookie =
                         isCaptchaCookie ||
                         value.includes("session") ||
                         value.includes("auth") ||
-                        value.includes("token");
+                        value.includes("token") ||
+                        value.includes("csrf") ||
+                        value.includes("xsrf");
 
                     if (isImportantCookie && !value.includes("SameSite")) {
                         value += "; SameSite=None; Secure";

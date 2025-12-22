@@ -20,16 +20,22 @@ const sj = new ScramjetServiceWorker({
 // Enhanced CAPTCHA and Cloudflare verification support
 // List of CAPTCHA and verification domains that need special handling
 const CAPTCHA_DOMAINS = [
+    // reCAPTCHA domains
     "google.com/recaptcha",
     "www.google.com/recaptcha",
     "recaptcha.net",
     "www.recaptcha.net",
     "gstatic.com/recaptcha",
+    // hCaptcha domains
     "hcaptcha.com",
     "newassets.hcaptcha.com",
+    "imgs.hcaptcha.com",
+    "js.hcaptcha.com",
+    // Cloudflare Turnstile and browser verification domains
     "challenges.cloudflare.com",
     "cloudflare.com/cdn-cgi/challenge",
-    "turnstile.cloudflare.com"
+    "turnstile.cloudflare.com",
+    "cf-chl-bypass.cloudflare.com"
 ];
 
 // Domains that use heavy cookies and complex browser services
@@ -42,17 +48,33 @@ const HEAVY_COOKIE_DOMAINS = [
     "facebook.com",
     "instagram.com",
     "twitter.com",
+    "x.com",
     "linkedin.com",
     "microsoft.com",
     "apple.com",
     "netflix.com",
-    "spotify.com"
+    "spotify.com",
+    "discord.com",
+    "github.com",
+    "reddit.com",
+    "twitch.tv",
+    "tiktok.com",
+    "pinterest.com"
 ];
 
 // Helper function to check if URL is CAPTCHA-related
 function isCaptchaRequest(url) {
     const urlStr = url.toString().toLowerCase();
-    return CAPTCHA_DOMAINS.some((domain) => urlStr.includes(domain));
+    // Check against known CAPTCHA domains
+    const matchesDomain = CAPTCHA_DOMAINS.some((domain) => urlStr.includes(domain));
+    // Also check for common CAPTCHA patterns in URLs
+    const matchesPattern =
+        urlStr.includes("/recaptcha/") ||
+        urlStr.includes("/hcaptcha/") ||
+        urlStr.includes("/turnstile/") ||
+        urlStr.includes("/cdn-cgi/challenge") ||
+        urlStr.includes("cf-chl");
+    return matchesDomain || matchesPattern;
 }
 
 // Helper function to check if URL is from a site with heavy cookies
