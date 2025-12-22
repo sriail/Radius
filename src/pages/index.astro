@@ -32,7 +32,13 @@ const link = Astro.url.searchParams.get("redir");
                 </div>
             </div> */}
         </div>
-        <iframe id="iframe" class="fixed h-[calc(100%-3.5rem)] mt-14 w-full hidden bg-(--background)" />
+        <iframe 
+            id="iframe" 
+            class="fixed h-[calc(100%-3.5rem)] mt-14 w-full hidden bg-(--background)"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-storage-access-by-user-activation"
+            allow="autoplay; clipboard-write; encrypted-media; fullscreen; storage-access"
+            loading="lazy"
+        />
         <link-element data-link={link} />
     </div>
 </Layout>
