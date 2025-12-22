@@ -136,8 +136,22 @@ app.setErrorHandler((error, request, reply) => {
 const port = parseInt(process.env.PORT as string) || parseInt("8080");
 
 // Graceful shutdown handler
+let isShuttingDown = false;
 const gracefulShutdown = async (signal: string) => {
+    // Prevent multiple shutdown attempts
+    if (isShuttingDown) {
+        console.log("Shutdown already in progress...");
+        return;
+    }
+    isShuttingDown = true;
+
     console.log(`\nReceived ${signal}. Starting graceful shutdown...`);
+
+    // Set a timeout to force exit if shutdown takes too long
+    const forceExitTimeout = setTimeout(() => {
+        console.error("Shutdown timed out, forcing exit");
+        process.exit(1);
+    }, 10000); // 10 second timeout
 
     // Close server to stop accepting new connections
     try {
@@ -153,8 +167,9 @@ const gracefulShutdown = async (signal: string) => {
     }
     activeConnections.clear();
 
+    clearTimeout(forceExitTimeout);
     console.log("Graceful shutdown complete");
-    process.exit(0);
+    process.exit(signal === "uncaughtException" ? 1 : 0);
 };
 
 // Register shutdown handlers
