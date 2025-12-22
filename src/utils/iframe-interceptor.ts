@@ -12,13 +12,7 @@
  * - Memory management: Proper cleanup and garbage collection
  */
 
-/**
- * Storage Access API types for proper TypeScript support
- */
-interface DocumentWithStorageAccess extends Document {
-    requestStorageAccess(): Promise<void>;
-    hasStorageAccess(): Promise<boolean>;
-}
+import { supportsStorageAccess } from "./storage-access";
 
 /**
  * Configuration for iframe sandboxing and performance
@@ -43,13 +37,6 @@ export const IFRAME_CONFIG = {
         "storage-access"
     ].join("; ")
 };
-
-/**
- * Check if document supports Storage Access API
- */
-function supportsStorageAccess(doc: Document): doc is DocumentWithStorageAccess {
-    return "requestStorageAccess" in doc && typeof (doc as DocumentWithStorageAccess).requestStorageAccess === "function";
-}
 
 /**
  * Request storage access for the iframe to enable cookies

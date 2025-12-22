@@ -164,7 +164,11 @@ process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 // Handle uncaught errors with graceful shutdown
 process.on("uncaughtException", (error) => {
     console.error("Uncaught exception:", error);
-    gracefulShutdown("uncaughtException");
+    // Use void to handle the async function and ensure cleanup completes
+    void gracefulShutdown("uncaughtException").catch((shutdownError) => {
+        console.error("Error during shutdown:", shutdownError);
+        process.exit(1);
+    });
 });
 
 process.on("unhandledRejection", (reason, promise) => {
