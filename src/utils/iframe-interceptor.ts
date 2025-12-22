@@ -13,6 +13,14 @@
  */
 
 /**
+ * Storage Access API types for proper TypeScript support
+ */
+interface DocumentWithStorageAccess extends Document {
+    requestStorageAccess(): Promise<void>;
+    hasStorageAccess(): Promise<boolean>;
+}
+
+/**
  * Configuration for iframe sandboxing and performance
  */
 export const IFRAME_CONFIG = {
@@ -26,22 +34,22 @@ export const IFRAME_CONFIG = {
         "allow-modals",
         "allow-storage-access-by-user-activation"
     ].join(" "),
-    // Feature policy for the iframe
+    // Essential feature policy for the iframe (reduced permissions for security)
     allow: [
-        "accelerometer",
         "autoplay",
-        "camera",
-        "clipboard-read",
         "clipboard-write",
         "encrypted-media",
         "fullscreen",
-        "geolocation",
-        "gyroscope",
-        "microphone",
-        "payment",
         "storage-access"
     ].join("; ")
 };
+
+/**
+ * Check if document supports Storage Access API
+ */
+function supportsStorageAccess(doc: Document): doc is DocumentWithStorageAccess {
+    return "requestStorageAccess" in doc && typeof (doc as DocumentWithStorageAccess).requestStorageAccess === "function";
+}
 
 /**
  * Request storage access for the iframe to enable cookies
@@ -49,8 +57,8 @@ export const IFRAME_CONFIG = {
  */
 export async function requestStorageAccess(iframeWindow: Window): Promise<boolean> {
     try {
-        if (iframeWindow.document && "requestStorageAccess" in iframeWindow.document) {
-            await (iframeWindow.document as any).requestStorageAccess();
+        if (iframeWindow.document && supportsStorageAccess(iframeWindow.document)) {
+            await iframeWindow.document.requestStorageAccess();
             console.log("[Iframe Interceptor] Storage access granted");
             return true;
         }

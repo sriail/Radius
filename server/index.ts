@@ -161,13 +161,16 @@ const gracefulShutdown = async (signal: string) => {
 process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
 process.on("SIGINT", () => gracefulShutdown("SIGINT"));
 
-// Handle uncaught errors to prevent crashes
+// Handle uncaught errors with graceful shutdown
 process.on("uncaughtException", (error) => {
     console.error("Uncaught exception:", error);
+    gracefulShutdown("uncaughtException");
 });
 
 process.on("unhandledRejection", (reason, promise) => {
     console.error("Unhandled rejection at:", promise, "reason:", reason);
+    // Don't exit on unhandled rejections, just log them
+    // These are typically less critical than uncaught exceptions
 });
 
 app.listen({ port: port, host: "0.0.0.0" })

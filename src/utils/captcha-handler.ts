@@ -8,6 +8,34 @@
 import { IFRAME_CONFIG } from "./iframe-interceptor";
 
 /**
+ * Storage Access API types for proper TypeScript support
+ */
+interface DocumentWithStorageAccess extends Document {
+    requestStorageAccess(): Promise<void>;
+    hasStorageAccess(): Promise<boolean>;
+}
+
+/**
+ * Check if document supports Storage Access API
+ */
+function supportsStorageAccess(doc: Document): doc is DocumentWithStorageAccess {
+    return (
+        "requestStorageAccess" in doc &&
+        typeof (doc as DocumentWithStorageAccess).requestStorageAccess === "function"
+    );
+}
+
+/**
+ * Check if document supports hasStorageAccess
+ */
+function supportsHasStorageAccess(doc: Document): doc is DocumentWithStorageAccess {
+    return (
+        "hasStorageAccess" in doc &&
+        typeof (doc as DocumentWithStorageAccess).hasStorageAccess === "function"
+    );
+}
+
+/**
  * List of CAPTCHA and verification-related domains
  */
 const CAPTCHA_DOMAINS = [
@@ -130,12 +158,15 @@ function configureCaptchaIframe(iframe: HTMLIFrameElement): void {
  */
 async function requestMainFrameStorageAccess(): Promise<void> {
     try {
-        if ("requestStorageAccess" in document) {
+        if (supportsStorageAccess(document)) {
             // Check if we already have access
-            const hasAccess = await (document as any).hasStorageAccess?.();
+            let hasAccess = false;
+            if (supportsHasStorageAccess(document)) {
+                hasAccess = await document.hasStorageAccess();
+            }
             if (!hasAccess) {
                 // Request access (requires user gesture in some browsers)
-                await (document as any).requestStorageAccess();
+                await document.requestStorageAccess();
                 console.log("[CAPTCHA Handler] Storage access granted for main frame");
             }
         }
