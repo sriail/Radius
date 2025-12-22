@@ -62,18 +62,22 @@ const HEAVY_COOKIE_DOMAINS = [
     "pinterest.com"
 ];
 
+// URL patterns for CAPTCHA detection
+const CAPTCHA_URL_PATTERNS = [
+    "/recaptcha/",
+    "/hcaptcha/",
+    "/turnstile/",
+    "/cdn-cgi/challenge",
+    "cf-chl"
+];
+
 // Helper function to check if URL is CAPTCHA-related
 function isCaptchaRequest(url) {
     const urlStr = url.toString().toLowerCase();
     // Check against known CAPTCHA domains
     const matchesDomain = CAPTCHA_DOMAINS.some((domain) => urlStr.includes(domain));
     // Also check for common CAPTCHA patterns in URLs
-    const matchesPattern =
-        urlStr.includes("/recaptcha/") ||
-        urlStr.includes("/hcaptcha/") ||
-        urlStr.includes("/turnstile/") ||
-        urlStr.includes("/cdn-cgi/challenge") ||
-        urlStr.includes("cf-chl");
+    const matchesPattern = CAPTCHA_URL_PATTERNS.some((pattern) => urlStr.includes(pattern));
     return matchesDomain || matchesPattern;
 }
 

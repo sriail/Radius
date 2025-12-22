@@ -107,22 +107,18 @@ function configureCaptchaIframe(iframe: HTMLIFrameElement): void {
     const src = iframe.src || "";
 
     // Check if this is a CAPTCHA iframe using comprehensive pattern matching
+    // Use generic patterns that cover all variations
     const isCaptchaIframe =
-        // reCAPTCHA patterns
+        // reCAPTCHA - covers recaptcha.net, google.com/recaptcha, gstatic.com/recaptcha
         src.includes("recaptcha") ||
-        src.includes("google.com/recaptcha") ||
-        src.includes("recaptcha.net") ||
-        src.includes("gstatic.com/recaptcha") ||
-        // hCaptcha patterns
-        src.includes("hcaptcha.com") ||
+        // hCaptcha - covers hcaptcha.com and all subdomains
         src.includes("hcaptcha") ||
-        // Cloudflare Turnstile and browser verification patterns
+        // Cloudflare Turnstile - covers turnstile.cloudflare.com
+        src.includes("turnstile") ||
+        // Cloudflare browser verification patterns
         src.includes("challenges.cloudflare.com") ||
-        src.includes("turnstile.cloudflare.com") ||
         src.includes("cf-chl") ||
-        src.includes("cloudflare.com/cdn-cgi/challenge") ||
-        // Generic turnstile pattern
-        src.includes("turnstile");
+        src.includes("cdn-cgi/challenge");
 
     if (isCaptchaIframe) {
         // Ensure the iframe has proper sandbox permissions for CAPTCHA
