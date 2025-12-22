@@ -5,7 +5,61 @@
  * the proxy iframe and redirects them to navigate within the same iframe instead.
  *
  * Works with both Scramjet and Ultraviolet web proxies, as well as Coris.
+ *
+ * Features:
+ * - Performance isolation: Iframe lag doesn't affect main page
+ * - Cookie support: Allows cookies for authentication (CAPTCHA, browser auth)
+ * - Memory management: Proper cleanup and garbage collection
  */
+
+/**
+ * Configuration for iframe sandboxing and performance
+ */
+export const IFRAME_CONFIG = {
+    // Sandbox attributes that allow cookies while maintaining isolation
+    sandbox: [
+        "allow-scripts",
+        "allow-same-origin",
+        "allow-forms",
+        "allow-popups",
+        "allow-popups-to-escape-sandbox",
+        "allow-modals",
+        "allow-storage-access-by-user-activation"
+    ].join(" "),
+    // Feature policy for the iframe
+    allow: [
+        "accelerometer",
+        "autoplay",
+        "camera",
+        "clipboard-read",
+        "clipboard-write",
+        "encrypted-media",
+        "fullscreen",
+        "geolocation",
+        "gyroscope",
+        "microphone",
+        "payment",
+        "storage-access"
+    ].join("; ")
+};
+
+/**
+ * Request storage access for the iframe to enable cookies
+ * This is needed for CAPTCHA and authentication cookies
+ */
+export async function requestStorageAccess(iframeWindow: Window): Promise<boolean> {
+    try {
+        if (iframeWindow.document && "requestStorageAccess" in iframeWindow.document) {
+            await (iframeWindow.document as any).requestStorageAccess();
+            console.log("[Iframe Interceptor] Storage access granted");
+            return true;
+        }
+    } catch (error) {
+        // Storage access may be denied, but cookies might still work
+        console.warn("[Iframe Interceptor] Storage access request failed:", error);
+    }
+    return false;
+}
 
 /**
  * Inject interception script into the iframe's content window
@@ -158,13 +212,29 @@ export function setupIframeInterceptor(
     iframe: HTMLIFrameElement,
     encodeURL: (url: string) => string
 ): void {
-    const handleIframeLoad = () => {
+    // Apply sandbox and permission attributes if not already set
+    if (!iframe.getAttribute("sandbox")) {
+        iframe.setAttribute("sandbox", IFRAME_CONFIG.sandbox);
+    }
+    if (!iframe.getAttribute("allow")) {
+        iframe.setAttribute("allow", IFRAME_CONFIG.allow);
+    }
+
+    // Enable lazy loading for better initial performance
+    if (!iframe.getAttribute("loading")) {
+        iframe.setAttribute("loading", "lazy");
+    }
+
+    const handleIframeLoad = async () => {
         const iframeWindow = iframe.contentWindow;
 
         if (!iframeWindow) {
             console.warn("Iframe contentWindow is null");
             return;
         }
+
+        // Request storage access for cookies (CAPTCHA, auth)
+        await requestStorageAccess(iframeWindow);
 
         // Inject the interceptor with a navigation handler
         injectIframeInterceptor(iframeWindow, (url: string) => {
@@ -180,4 +250,20 @@ export function setupIframeInterceptor(
     if (iframe.contentWindow && iframe.contentWindow.document.readyState === "complete") {
         handleIframeLoad();
     }
+}
+
+/**
+ * Configure an iframe element with optimal sandbox settings for cookies and performance
+ * Call this before setting the iframe src
+ *
+ * @param iframe - The iframe HTML element to configure
+ */
+export function configureIframeSandbox(iframe: HTMLIFrameElement): void {
+    // Set sandbox attributes for cookie support and performance isolation
+    iframe.setAttribute("sandbox", IFRAME_CONFIG.sandbox);
+    iframe.setAttribute("allow", IFRAME_CONFIG.allow);
+    iframe.setAttribute("loading", "lazy");
+
+    // Remove credentialless attribute if present (needed for cookies)
+    iframe.removeAttribute("credentialless");
 }

@@ -5,6 +5,8 @@
  * and complex browser services
  */
 
+import { IFRAME_CONFIG } from "./iframe-interceptor";
+
 /**
  * List of CAPTCHA and verification-related domains
  */
@@ -33,7 +35,11 @@ const HEAVY_COOKIE_DOMAINS = [
     "microsoft.com",
     "apple.com",
     "netflix.com",
-    "spotify.com"
+    "spotify.com",
+    "discord.com",
+    "github.com",
+    "reddit.com",
+    "twitch.tv"
 ];
 
 /**
@@ -54,26 +60,7 @@ export function initializeCaptchaHandlers() {
         mutations.forEach((mutation) => {
             mutation.addedNodes.forEach((node) => {
                 if (node instanceof HTMLIFrameElement) {
-                    const src = node.src || "";
-                    // Check if this is a CAPTCHA iframe
-                    if (
-                        src.includes("recaptcha") ||
-                        src.includes("hcaptcha") ||
-                        src.includes("challenges.cloudflare.com") ||
-                        src.includes("turnstile")
-                    ) {
-                        // Ensure the iframe has proper sandbox permissions
-                        if (node.sandbox && node.sandbox.length > 0) {
-                            node.sandbox.add("allow-same-origin");
-                            node.sandbox.add("allow-scripts");
-                            node.sandbox.add("allow-forms");
-                        }
-
-                        // Ensure credentials are included for CAPTCHA cookies
-                        if (node.getAttribute("credentialless") !== null) {
-                            node.removeAttribute("credentialless");
-                        }
-                    }
+                    configureCaptchaIframe(node);
                 }
             });
         });
@@ -93,6 +80,69 @@ export function initializeCaptchaHandlers() {
 
     // Add storage persistence for better cookie support
     enhanceStoragePersistence();
+
+    // Request storage access for the main frame
+    requestMainFrameStorageAccess();
+}
+
+/**
+ * Configure a CAPTCHA iframe with proper sandbox and permissions
+ */
+function configureCaptchaIframe(iframe: HTMLIFrameElement): void {
+    const src = iframe.src || "";
+
+    // Check if this is a CAPTCHA iframe
+    const isCaptchaIframe =
+        src.includes("recaptcha") ||
+        src.includes("hcaptcha") ||
+        src.includes("challenges.cloudflare.com") ||
+        src.includes("turnstile");
+
+    if (isCaptchaIframe) {
+        // Ensure the iframe has proper sandbox permissions for CAPTCHA
+        if (iframe.sandbox && iframe.sandbox.length > 0) {
+            // Add required permissions
+            iframe.sandbox.add("allow-same-origin");
+            iframe.sandbox.add("allow-scripts");
+            iframe.sandbox.add("allow-forms");
+            iframe.sandbox.add("allow-popups");
+            iframe.sandbox.add("allow-storage-access-by-user-activation");
+        }
+
+        // Ensure credentials are included for CAPTCHA cookies
+        if (iframe.getAttribute("credentialless") !== null) {
+            iframe.removeAttribute("credentialless");
+        }
+
+        // Set allow attribute for storage access
+        const currentAllow = iframe.getAttribute("allow") || "";
+        if (!currentAllow.includes("storage-access")) {
+            iframe.setAttribute(
+                "allow",
+                currentAllow ? `${currentAllow}; storage-access` : "storage-access"
+            );
+        }
+    }
+}
+
+/**
+ * Request storage access for the main frame to enable cookies
+ */
+async function requestMainFrameStorageAccess(): Promise<void> {
+    try {
+        if ("requestStorageAccess" in document) {
+            // Check if we already have access
+            const hasAccess = await (document as any).hasStorageAccess?.();
+            if (!hasAccess) {
+                // Request access (requires user gesture in some browsers)
+                await (document as any).requestStorageAccess();
+                console.log("[CAPTCHA Handler] Storage access granted for main frame");
+            }
+        }
+    } catch (error) {
+        // Storage access may require user interaction, silently handle
+        console.debug("[CAPTCHA Handler] Storage access not available:", error);
+    }
 }
 
 /**

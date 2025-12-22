@@ -5,6 +5,7 @@ import Fastify, {
     FastifyServerFactoryHandler,
     RawServerDefault
 } from "fastify";
+import fastifyCookie from "@fastify/cookie";
 import fastifyMiddie from "@fastify/middie";
 import fastifyStatic from "@fastify/static";
 import { fileURLToPath } from "node:url";
@@ -13,7 +14,7 @@ import { createBareServer } from "@tomphttp/bare-server-node";
 
 //@ts-ignore this is created at runtime. No types associated w/it
 import { handler as astroHandler } from "../dist/server/entry.mjs";
-import { createServer } from "node:http";
+import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
 
 const bareServer = createBareServer("/bare/", {
@@ -25,21 +26,31 @@ const bareServer = createBareServer("/bare/", {
     }
 });
 
+// Track active connections for graceful shutdown
+const activeConnections = new Set<Socket>();
+
 const serverFactory: FastifyServerFactory = (
     handler: FastifyServerFactoryHandler
 ): RawServerDefault => {
     const server = createServer({
         // Increase header size limit for sites with heavy cookies
-        maxHeaderSize: 32768, // 32KB
+        maxHeaderSize: 65536, // 64KB for heavy cookie sites
         // Enable keep-alive for better connection stability
         keepAlive: true,
         keepAliveTimeout: 65000, // 65 seconds
         // Increase timeout for long-running requests
-        requestTimeout: 120000 // 120 seconds
+        requestTimeout: 180000 // 180 seconds for complex sites
     });
 
     server
-        .on("request", (req, res) => {
+        .on("connection", (socket: Socket) => {
+            // Track connections for graceful shutdown
+            activeConnections.add(socket);
+            socket.on("close", () => {
+                activeConnections.delete(socket);
+            });
+        })
+        .on("request", (req: IncomingMessage, res: ServerResponse) => {
             try {
                 if (bareServer.shouldRoute(req)) {
                     bareServer.routeRequest(req, res);
@@ -54,13 +65,13 @@ const serverFactory: FastifyServerFactory = (
                 }
             }
         })
-        .on("upgrade", (req, socket, head) => {
+        .on("upgrade", (req: IncomingMessage, socket: Socket, head: Buffer) => {
             try {
                 if (bareServer.shouldRoute(req)) {
-                    bareServer.routeUpgrade(req, socket as Socket, head);
+                    bareServer.routeUpgrade(req, socket, head);
                 } else if (req.url?.endsWith("/wisp/") || req.url?.endsWith("/adblock/")) {
                     console.log("WebSocket upgrade:", req.url);
-                    wisp.routeRequest(req, socket as Socket, head);
+                    wisp.routeRequest(req, socket, head);
                 }
             } catch (error) {
                 console.error("Error handling WebSocket upgrade:", error);
@@ -70,7 +81,7 @@ const serverFactory: FastifyServerFactory = (
         .on("error", (error) => {
             console.error("Server error:", error);
         })
-        .on("clientError", (error, socket) => {
+        .on("clientError", (error: Error, socket: Socket) => {
             console.error("Client error:", error);
             if (!socket.destroyed) {
                 socket.end("HTTP/1.1 400 Bad Request\r\n\r\n");
@@ -86,12 +97,19 @@ const app = Fastify({
     ignoreTrailingSlash: true,
     serverFactory: serverFactory,
     // Increase body size limits for sites with heavy data
-    bodyLimit: 10485760, // 10MB
+    bodyLimit: 16777216, // 16MB for heavy sites
     // Improve connection handling
-    connectionTimeout: 120000, // 120 seconds
+    connectionTimeout: 180000, // 180 seconds
     keepAliveTimeout: 65000, // 65 seconds
     // Enable trust proxy for proper IP handling behind reverse proxies
-    trustProxy: true
+    trustProxy: true,
+    // Improve request handling
+    maxParamLength: 500
+});
+
+// Register cookie plugin for better cookie handling
+await app.register(fastifyCookie, {
+    parseOptions: {}
 });
 
 await app.register(fastifyStatic, {
@@ -117,12 +135,48 @@ app.setErrorHandler((error, request, reply) => {
 
 const port = parseInt(process.env.PORT as string) || parseInt("8080");
 
+// Graceful shutdown handler
+const gracefulShutdown = async (signal: string) => {
+    console.log(`\nReceived ${signal}. Starting graceful shutdown...`);
+
+    // Close server to stop accepting new connections
+    try {
+        await app.close();
+        console.log("Server closed successfully");
+    } catch (error) {
+        console.error("Error closing server:", error);
+    }
+
+    // Close all active connections
+    for (const socket of activeConnections) {
+        socket.destroy();
+    }
+    activeConnections.clear();
+
+    console.log("Graceful shutdown complete");
+    process.exit(0);
+};
+
+// Register shutdown handlers
+process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
+process.on("SIGINT", () => gracefulShutdown("SIGINT"));
+
+// Handle uncaught errors to prevent crashes
+process.on("uncaughtException", (error) => {
+    console.error("Uncaught exception:", error);
+});
+
+process.on("unhandledRejection", (reason, promise) => {
+    console.error("Unhandled rejection at:", promise, "reason:", reason);
+});
+
 app.listen({ port: port, host: "0.0.0.0" })
     .then(async () => {
         console.log(`Server listening on http://localhost:${port}/`);
         console.log(`Server also listening on http://0.0.0.0:${port}/`);
-        console.log(`Connection timeout: 120s, Keep-alive timeout: 65s`);
-        console.log(`Max header size: 32KB, Body limit: 10MB`);
+        console.log(`Connection timeout: 180s, Keep-alive timeout: 65s`);
+        console.log(`Max header size: 64KB, Body limit: 16MB`);
+        console.log(`Cookie support: enabled`);
     })
     .catch((error) => {
         console.error("Failed to start server:", error);
