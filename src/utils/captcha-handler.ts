@@ -7,6 +7,7 @@
 
 import { IFRAME_CONFIG } from "./iframe-interceptor";
 import { supportsStorageAccess, supportsHasStorageAccess } from "./storage-access";
+import { getProxyPrefix } from "./proxy-utils";
 
 /**
  * List of CAPTCHA and verification-related domains
@@ -162,24 +163,75 @@ function enhanceCookieHandling() {
                 return originalCookieDescriptor.get?.call(this) || "";
             },
             set(value) {
-                // Ensure SameSite=None for cookies in cross-origin contexts
+                // Ensure SameSite=None and Secure for cookies in cross-origin contexts
                 if (typeof value === "string") {
-                    // Check if this is a CAPTCHA or heavy cookie site cookie
+                    let cookieValue = value;
+
+                    // Check if this is a CAPTCHA or important cookie
                     const isCaptchaCookie =
                         value.includes("_GRECAPTCHA") ||
                         value.includes("h-captcha") ||
-                        value.includes("cf_");
+                        value.includes("hCaptcha") ||
+                        value.includes("cf_") ||
+                        value.includes("__cf");
                     const isImportantCookie =
                         isCaptchaCookie ||
                         value.includes("session") ||
                         value.includes("auth") ||
-                        value.includes("token");
+                        value.includes("token") ||
+                        value.includes("sid") ||
+                        value.includes("SSID");
 
-                    if (isImportantCookie && !value.includes("SameSite")) {
-                        value += "; SameSite=None; Secure";
+                    // For important cookies, ensure proper attributes
+                    if (isImportantCookie) {
+                        // Check if SameSite is already set
+                        if (!value.includes("SameSite")) {
+                            cookieValue += "; SameSite=None";
+                        } else {
+                            // Replace any existing SameSite value with None
+                            cookieValue = cookieValue.replace(
+                                /;\s*SameSite=[^;]*/gi,
+                                "; SameSite=None"
+                            );
+                        }
+
+                        // Ensure Secure flag is set (required for SameSite=None)
+                        if (!value.includes("Secure")) {
+                            cookieValue += "; Secure";
+                        }
+
+                        // Set domain to current host if not specified
+                        if (!value.includes("Domain")) {
+                            cookieValue += `; Domain=${location.hostname}`;
+                        } else {
+                            // Rewrite domain to current host
+                            cookieValue = cookieValue.replace(
+                                /;\s*Domain=[^;]*/gi,
+                                `; Domain=${location.hostname}`
+                            );
+                        }
+
+                        // Rewrite path to include proxy prefix if needed
+                        const proxyPrefix = getProxyPrefix();
+
+                        if (!value.includes("Path")) {
+                            cookieValue += `; Path=${proxyPrefix}`;
+                        } else if (proxyPrefix !== "/") {
+                            // Ensure path includes proxy prefix
+                            cookieValue = cookieValue.replace(/;\s*Path=([^;]*)/gi, (match, p1) => {
+                                const path = p1.trim();
+                                if (path.startsWith(proxyPrefix)) {
+                                    return match;
+                                }
+                                return `; Path=${proxyPrefix}${path}`;
+                            });
+                        }
                     }
+
+                    originalCookieDescriptor.set?.call(this, cookieValue);
+                } else {
+                    originalCookieDescriptor.set?.call(this, value);
                 }
-                originalCookieDescriptor.set?.call(this, value);
             },
             configurable: true
         });
