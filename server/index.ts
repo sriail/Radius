@@ -16,6 +16,7 @@ import { createBareServer } from "@tomphttp/bare-server-node";
 import { handler as astroHandler } from "../dist/server/entry.mjs";
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
+import { rewriteSetCookieHeaders } from "./cookie-rewrite.js";
 
 const bareServer = createBareServer("/bare/", {
     connectionLimiter: {
@@ -117,6 +118,42 @@ await app.register(fastifyStatic, {
 });
 
 await app.register(fastifyMiddie);
+
+// Add cookie rewrite hook for proxy responses
+app.addHook("onSend", async (request: FastifyRequest, reply: FastifyReply, payload) => {
+    // Only apply to proxy routes
+    const isProxyRoute = request.url.startsWith("/~/uv/") || request.url.startsWith("/~/scramjet/");
+
+    if (isProxyRoute) {
+        const setCookieHeaders = reply.getHeader("set-cookie");
+
+        if (setCookieHeaders) {
+            try {
+                // Determine proxy prefix
+                const proxyPrefix = request.url.startsWith("/~/uv/") ? "/~/uv" : "/~/scramjet";
+                const proxyHost = request.hostname;
+
+                // Rewrite the cookies
+                const rewrittenCookies = rewriteSetCookieHeaders(
+                    setCookieHeaders as string | string[],
+                    request.url,
+                    proxyHost,
+                    proxyPrefix
+                );
+
+                // Set the rewritten cookies
+                if (rewrittenCookies.length > 0) {
+                    reply.header("set-cookie", rewrittenCookies);
+                }
+            } catch (error) {
+                console.error("Error rewriting cookies:", error);
+                // Don't fail the request if cookie rewriting fails
+            }
+        }
+    }
+
+    return payload;
+});
 
 await app.use(astroHandler);
 

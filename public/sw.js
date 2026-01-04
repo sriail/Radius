@@ -61,6 +61,103 @@ function isHeavyCookieSite(url) {
     return HEAVY_COOKIE_DOMAINS.some((domain) => urlStr.includes(domain));
 }
 
+// Helper function to rewrite cookies in responses
+function rewriteResponseCookies(response, requestUrl) {
+    // Get Set-Cookie headers from the response
+    const setCookieHeader = response.headers.get("set-cookie");
+
+    if (!setCookieHeader) {
+        return response;
+    }
+
+    try {
+        // Parse the URL to get the proxy prefix
+        const url = new URL(requestUrl);
+        const pathname = url.pathname;
+        let proxyPrefix = "/";
+
+        // Determine which proxy is being used
+        if (pathname.startsWith("/~/uv/")) {
+            proxyPrefix = "/~/uv";
+        } else if (pathname.startsWith("/~/scramjet/")) {
+            proxyPrefix = "/~/scramjet";
+        }
+
+        // Rewrite the cookie
+        const rewrittenCookie = rewriteCookie(
+            setCookieHeader,
+            requestUrl,
+            location.host,
+            proxyPrefix
+        );
+
+        // Create a new response with rewritten cookies
+        const newHeaders = new Headers(response.headers);
+        newHeaders.set("set-cookie", rewrittenCookie);
+
+        return new Response(response.body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: newHeaders
+        });
+    } catch (error) {
+        console.error("Error rewriting response cookies:", error);
+        return response;
+    }
+}
+
+// Helper function to rewrite a single cookie
+function rewriteCookie(cookieString, targetUrl, proxyHost, proxyPrefix) {
+    try {
+        // Parse the cookie
+        const parts = cookieString.split(";").map((p) => p.trim());
+        const rewrittenParts = [];
+
+        for (let i = 0; i < parts.length; i++) {
+            const part = parts[i];
+            const lowerPart = part.toLowerCase();
+
+            // Rewrite domain attribute
+            if (lowerPart.startsWith("domain=")) {
+                rewrittenParts.push(`Domain=${proxyHost}`);
+            }
+            // Rewrite path attribute
+            else if (lowerPart.startsWith("path=")) {
+                const pathValue = part.substring(5);
+                const newPath = pathValue.startsWith(proxyPrefix)
+                    ? pathValue
+                    : proxyPrefix + pathValue;
+                rewrittenParts.push(`Path=${newPath}`);
+            }
+            // Handle SameSite attribute
+            else if (lowerPart.startsWith("samesite=")) {
+                // Set to None for cross-origin contexts
+                rewrittenParts.push("SameSite=None");
+            }
+            // Keep other attributes as-is
+            else {
+                rewrittenParts.push(part);
+            }
+        }
+
+        // Ensure SameSite=None and Secure are set for proxied cookies
+        const hasSameSite = rewrittenParts.some((p) => p.toLowerCase().startsWith("samesite="));
+        const hasSecure = rewrittenParts.some((p) => p.toLowerCase() === "secure");
+
+        if (!hasSameSite) {
+            rewrittenParts.push("SameSite=None");
+        }
+        if (!hasSecure) {
+            rewrittenParts.push("Secure");
+        }
+
+        return rewrittenParts.join("; ");
+    } catch (error) {
+        console.error("Error parsing/rewriting cookie:", error);
+        return cookieString;
+    }
+}
+
 // Helper function to ensure proper CAPTCHA handling
 function enhanceCaptchaRequest(request) {
     // Clone the request to ensure all headers and properties are preserved
@@ -123,6 +220,11 @@ self.addEventListener("fetch", function (event) {
                     response = await sj.fetch(event);
                 } else {
                     response = await fetch(request);
+                }
+
+                // Rewrite cookies in proxied responses
+                if (isProxiedRequest) {
+                    response = rewriteResponseCookies(response, url);
                 }
 
                 // Inject interceptor script into proxied HTML responses
