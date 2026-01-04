@@ -7,6 +7,7 @@
 
 import { IFRAME_CONFIG } from "./iframe-interceptor";
 import { supportsStorageAccess, supportsHasStorageAccess } from "./storage-access";
+import { getProxyPrefix } from "./proxy-utils";
 
 /**
  * List of CAPTCHA and verification-related domains
@@ -211,11 +212,7 @@ function enhanceCookieHandling() {
                         }
 
                         // Rewrite path to include proxy prefix if needed
-                        const proxyPrefix = location.pathname.startsWith("/~/uv/")
-                            ? "/~/uv"
-                            : location.pathname.startsWith("/~/scramjet/")
-                              ? "/~/scramjet"
-                              : "/";
+                        const proxyPrefix = getProxyPrefix();
 
                         if (!value.includes("Path")) {
                             cookieValue += `; Path=${proxyPrefix}`;

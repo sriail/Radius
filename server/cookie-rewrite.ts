@@ -131,24 +131,8 @@ export function rewriteCookie(
     const cookie = parseCookie(cookieString);
 
     // Rewrite domain to the proxy domain
-    if (cookie.domain) {
-        // Remove leading dot if present
-        const cleanDomain = cookie.domain.startsWith(".")
-            ? cookie.domain.substring(1)
-            : cookie.domain;
-
-        // For CAPTCHA domains, we need to be more careful with domain rewriting
-        if (isCaptchaDomain(targetUrl)) {
-            // Keep the cookie domain as the proxy domain for CAPTCHA cookies
-            cookie.domain = proxyHost;
-        } else {
-            // For regular cookies, set to proxy domain
-            cookie.domain = proxyHost;
-        }
-    } else {
-        // If no domain specified, set it to the proxy domain
-        cookie.domain = proxyHost;
-    }
+    // Always set to proxy domain for proper cookie scoping
+    cookie.domain = proxyHost;
 
     // Rewrite path to include proxy prefix
     if (cookie.path) {

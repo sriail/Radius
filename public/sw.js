@@ -123,7 +123,8 @@ function rewriteCookie(cookieString, targetUrl, proxyHost, proxyPrefix) {
             }
             // Rewrite path attribute
             else if (lowerPart.startsWith("path=")) {
-                const pathValue = part.substring(5);
+                const pathPrefix = "path=";
+                const pathValue = part.substring(pathPrefix.length);
                 const newPath = pathValue.startsWith(proxyPrefix)
                     ? pathValue
                     : proxyPrefix + pathValue;
